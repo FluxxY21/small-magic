@@ -3,6 +3,12 @@ kind: game
 engine: three.js
 ---
 
+> **Mirror, not the original project.** This is a copy of Small Magic at tag `v2.2.1`, the last version its makers
+> published under the MIT licence (`LICENSE`, Copyright (c) 2026 Patch). The source is
+> <https://git.patch.gg/blendi/small-magic>. One commit after that tag the upstream project moved to the Patch
+> licence, so this mirror stops at the tag. The only change made here is this note. Who made what:
+> `LICENCE-NOTES.md` and `public/CREDITS.md`.
+
 # Small Magic
 
 Staff magic in a painted meadow, in two ways.
