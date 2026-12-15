@@ -52,7 +52,14 @@ jobs:
               cp -rf www/public/* www/ 2>/dev/null || true
             fi
           fi
+         if [ ! -f "www/main.js" ] && [ -f "www/index.html" ]; then
+            sed -i -E 's|<script[^>]*src=["'\'']\.?/main\.js["'\''][^>]*></script>||gi' www/index.html
+          fi
 
+          if [ -f "touch-controls.js" ]; then
+            cp -f touch-controls.js www/touch-controls.js
+          fi
+          
           if [ -f "touch-controls.js" ]; then
             cp -f touch-controls.js www/touch-controls.js
           fi
