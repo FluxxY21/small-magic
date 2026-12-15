@@ -1,22 +1,32 @@
 (function () {
-  // 1. Shim Pointer Lock agar kamera 3D aktif di Android WebView
+  // 1. Shim Pointer Lock murni (tanpa memanggil native WebView requestPointerLock yang memicu pointerlockerror)
   let virtualLockedElement = null;
-  const origRequestPointerLock = Element.prototype.requestPointerLock;
 
   Element.prototype.requestPointerLock = function () {
-    virtualLockedElement = this;
-    document.dispatchEvent(new Event('pointerlockchange'));
-    if (origRequestPointerLock) {
-      try { origRequestPointerLock.call(this); } catch (_) {}
-    }
+    const targetEl = this || document.querySelector('canvas') || document.body;
+    virtualLockedElement = targetEl;
+    setTimeout(() => {
+      document.dispatchEvent(new Event('pointerlockchange'));
+      window.dispatchEvent(new Event('pointerlockchange'));
+    }, 16);
   };
 
-  Object.defineProperty(document, 'pointerLockElement', {
-    configurable: true,
-    get: function () {
-      return document.webkitPointerLockElement || virtualLockedElement;
-    }
-  });
+  document.exitPointerLock = function () {
+    virtualLockedElement = null;
+    setTimeout(() => {
+      document.dispatchEvent(new Event('pointerlockchange'));
+      window.dispatchEvent(new Event('pointerlockchange'));
+    }, 16);
+  };
+
+  try {
+    Object.defineProperty(document, 'pointerLockElement', {
+      configurable: true,
+      get: function () {
+        return virtualLockedElement;
+      }
+    });
+  } catch (_) {}
 
   // 2. CSS HUD Kontrol Sentuh
   const style = document.createElement('style');
@@ -35,7 +45,7 @@
       position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%);
       padding: 14px 34px; border-radius: 999px;
       font-size: 16px; font-weight: 800; letter-spacing: 1.5px;
-      color: #fff; background: rgba(234, 179, 8, 0.85);
+      color: #fff; background: rgba(234, 179, 8, 0.88);
       border: 2px solid #fef08a;
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
       pointer-events: auto; cursor: pointer;
@@ -129,14 +139,13 @@
   `;
   document.body.appendChild(hud);
 
-  // Jaga agar HUD tetap menempel jika game me-reset isi body
   new MutationObserver(() => {
     if (!document.getElementById('sm-touch-hud') && document.body) {
       document.body.appendChild(hud);
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
 
-  // Tambah slot mantra 1 - 9
+  // Slot mantra 1 - 9
   const spellBar = document.getElementById('sm-spell-bar');
   for (let i = 1; i <= 9; i++) {
     const slot = document.createElement('div');
@@ -151,18 +160,19 @@
     spellBar.appendChild(slot);
   }
 
-  // 4. Penerus Ketukan ke Game / Canvas (untuk memulai permainan & klik menu)
+  // 4. Penerus Ketukan ke Overlay Judul & Canvas
   function forwardTapToGame(x, y) {
     const canvas = document.querySelector('canvas');
     hud.style.display = 'none';
-    const target = document.elementFromPoint(x, y) || canvas || document.body;
+    const hitEl = document.elementFromPoint(x, y);
     hud.style.display = '';
 
-    const targets = [target];
-    if (canvas && target !== canvas) targets.push(canvas);
+    const targets = [];
+    if (hitEl) targets.push(hitEl);
+    if (canvas && !targets.includes(canvas)) targets.push(canvas);
+    if (document.body && !targets.includes(document.body)) targets.push(document.body);
 
     for (const el of targets) {
-      if (!el) continue;
       if (typeof PointerEvent !== 'undefined') {
         el.dispatchEvent(new PointerEvent('pointerdown', {
           bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerType: 'mouse'
@@ -197,7 +207,7 @@
     forwardTapToGame(window.innerWidth * 0.5, window.innerHeight * 0.5);
   }, { passive: false });
 
-  // 5. Helper Event Keyboard & Mouse
+  // 5. Helper Event Keyboard & Mouse/Pointer
   const keyState = {};
   function triggerKey(code, key, keyCode, isDown) {
     if (keyState[code] === isDown) return;
@@ -210,13 +220,22 @@
   }
 
   function triggerMouse(button, isDown) {
-    const canvas = document.querySelector('canvas') || document;
-    const ev = new MouseEvent(isDown ? 'mousedown' : 'mouseup', {
-      button, buttons: isDown ? (button === 2 ? 2 : 1) : 0,
-      bubbles: true, cancelable: true
+    const canvas = document.querySelector('canvas') || document.body;
+    const buttonsVal = isDown ? (button === 2 ? 2 : 1) : 0;
+
+    if (typeof PointerEvent !== 'undefined') {
+      const pev = new PointerEvent(isDown ? 'pointerdown' : 'pointerup', {
+        button, buttons: buttonsVal, pointerType: 'mouse', bubbles: true, cancelable: true
+      });
+      canvas.dispatchEvent(pev);
+      document.dispatchEvent(pev);
+    }
+
+    const mev = new MouseEvent(isDown ? 'mousedown' : 'mouseup', {
+      button, buttons: buttonsVal, bubbles: true, cancelable: true
     });
-    canvas.dispatchEvent(ev);
-    document.dispatchEvent(ev);
+    canvas.dispatchEvent(mev);
+    document.dispatchEvent(mev);
   }
 
   // 6. Logika Virtual Joystick (WASD)
@@ -307,10 +326,11 @@
         lastX = t.clientX;
         lastY = t.clientY;
 
-        const ev = new MouseEvent('mousemove', {
+        const mev = new MouseEvent('mousemove', {
           movementX: moveX, movementY: moveY, bubbles: true
         });
-        document.dispatchEvent(ev);
+        document.dispatchEvent(mev);
+        window.dispatchEvent(mev);
       }
     }
   }, { passive: false });
