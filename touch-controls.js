@@ -1,36 +1,11 @@
 (function () {
-  // 0. Penangkap Error & Aset 404 (Hanya muncul jika terjadi error)
-  function showScreenError(msg) {
-    let box = document.getElementById('sm-err-box');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'sm-err-box';
-      box.style.cssText = 'position:fixed;top:10px;left:10px;max-width:65%;max-height:40%;overflow:auto;z-index:99999;background:rgba(160,20,20,0.9);color:#fff;font:11px/1.4 monospace;padding:8px 10px;border-radius:8px;pointer-events:auto;';
-      box.innerHTML = '<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><b>LOG ERROR</b><span id="sm-err-close" style="cursor:pointer;padding:0 6px;">[X]</span></div><div id="sm-err-list"></div>';
-      document.body.appendChild(box);
-      document.getElementById('sm-err-close').onclick = () => box.remove();
-    }
-    const list = document.getElementById('sm-err-list');
-    if (list && list.childElementCount < 8) {
-      const line = document.createElement('div');
-      line.textContent = '• ' + msg;
-      list.appendChild(line);
-    }
-  }
-  window.addEventListener('error', (e) => {
-    if (e.target && (e.target.src || e.target.href)) {
-      showScreenError('Gagal memuat file: ' + (e.target.src || e.target.href));
-    } else if (e.message) {
-      showScreenError(e.message);
-    }
-  }, true);
-  window.addEventListener('unhandledrejection', (e) => {
-    showScreenError('Promise Error: ' + (e.reason?.message || e.reason));
-  });
   // 1. Shim Pointer Lock agar game Three.js mengizinkan kontrol kamera di Android WebView
   let virtualLockedElement = null;
   const origRequestPointerLock = Element.prototype.requestPointerLock;
 
+  // 1. Shim Pointer Lock agar game Three.js mengizinkan kontrol kamera di Android WebView
+  let virtualLockedElement = null;
+  const origRequestPointerLock = Element.prototype.requestPointerLock;
   Element.prototype.requestPointerLock = function () {
     virtualLockedElement = this;
     document.dispatchEvent(new Event('pointerlockchange'));
