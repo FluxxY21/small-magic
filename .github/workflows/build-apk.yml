@@ -26,27 +26,49 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Siapkan folder web www
+      - name: Build & Siapkan Aset Web ke www
         run: |
           mkdir -p www
-          rsync -av \
-            --exclude='www' \
-            --exclude='android' \
-            --exclude='node_modules' \
-            --exclude='.git' \
-            --exclude='.github' \
-            --exclude='package*.json' \
-            --exclude='capacitor.config.json' \
-            ./ www/
+          if [ -d "src" ] || ls vite.config.* 1> /dev/null 2>&1; then
+            echo "Membangun proyek Vite..."
+            npm install
+            if ! grep -q '"vite"' package.json; then
+              npm install --no-save vite three @dimforge/rapier3d @dimforge/rapier3d-compat
+            fi
+            npx vite build --base=./ --outDir=www
+          else
+            echo "Menyalin proyek statis ke www..."
+            rsync -av \
+              --exclude='www' \
+              --exclude='android' \
+              --exclude='node_modules' \
+              --exclude='.git' \
+              --exclude='.github' \
+              --exclude='package*.json' \
+              --exclude='capacitor.config.json' \
+              ./ www/
+            if [ -d "www/public" ]; then
+              cp -rf www/public/* www/
+            fi
+          fi
+
+          if [ -f "touch-controls.js" ] && [ ! -f "www/touch-controls.js" ]; then
+            cp touch-controls.js www/
+          fi
+
+          if [ -f "www/index.html" ] && ! grep -q "touch-controls.js" www/index.html; then
+            sed -i 's|</body>|<script src="./touch-controls.js"></script></body>|i' www/index.html
+          fi
 
       - name: Install Capacitor & Generate Android Project
         run: |
-          npm install
+          npm install --no-save @capacitor/core@^6.2.0 @capacitor/cli@^6.2.0 @capacitor/android@^6.2.0
           npx cap add android
           npx cap sync android
 
-      - name: Konfigurasi Landscape & Fullscreen Immersive
+      - name: Konfigurasi SDK 35, Landscape & Fullscreen
         run: |
+          sed -i 's/compileSdkVersion = 34/compileSdkVersion = 35/g; s/targetSdkVersion = 34/targetSdkVersion = 35/g' android/variables.gradle
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape" android:hardwareAccelerated="true"/g' android/app/src/main/AndroidManifest.xml
           cat << 'EOF' > android/app/src/main/java/com/smallmagic/game/MainActivity.java
           package com.smallmagic.game;
@@ -74,14 +96,32 @@ jobs:
           }
           EOF
 
-      - name: Build Debug APK
-        working-directory: android
+      - name: Build & Sign Release APK
         run: |
+          cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
+          cd ..
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
+          keytool -genkeypair -v -keystore release.keystore -alias smallmagic \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android123 -keypass android123 \
+            -dname "CN=SmallMagic, OU=Game, O=SmallMagic, L=ID, S=ID, C=ID"
+          "$BUILD_TOOLS/zipalign" -v -p 4 \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            app-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.keystore \
+            --ks-pass pass:android123 \
+            --key-pass pass:android123 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out SmallMagic-Signed.apk \
+            app-aligned.apk
 
-      - name: Upload APK Artifact
+      - name: Upload Signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SmallMagic-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: SmallMagic-Signed-APK
+          path: SmallMagic-Signed.apk
