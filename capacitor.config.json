@@ -1,0 +1,8 @@
+{
+  "appId": "com.smallmagic.game",
+  "appName": "Small Magic",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
