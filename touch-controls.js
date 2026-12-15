@@ -1,11 +1,8 @@
 (function () {
-  // 1. Shim Pointer Lock agar game Three.js mengizinkan kontrol kamera di Android WebView
+  // 1. Shim Pointer Lock agar kamera 3D aktif di Android WebView
   let virtualLockedElement = null;
   const origRequestPointerLock = Element.prototype.requestPointerLock;
 
-  // 1. Shim Pointer Lock agar game Three.js mengizinkan kontrol kamera di Android WebView
-  let virtualLockedElement = null;
-  const origRequestPointerLock = Element.prototype.requestPointerLock;
   Element.prototype.requestPointerLock = function () {
     virtualLockedElement = this;
     document.dispatchEvent(new Event('pointerlockchange'));
@@ -21,7 +18,7 @@
     }
   });
 
-  // 2. Inject CSS HUD Kontrol Sentuh
+  // 2. CSS HUD Kontrol Sentuh
   const style = document.createElement('style');
   style.textContent = `
     * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -31,20 +28,32 @@
       font-family: system-ui, -apple-system, sans-serif;
     }
     #sm-look-zone {
-      position: absolute; top: 0; right: 0; width: 55%; height: 100%;
+      position: absolute; top: 0; right: 0; width: 58%; height: 100%;
       pointer-events: auto;
+    }
+    #sm-start-btn {
+      position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%);
+      padding: 14px 34px; border-radius: 999px;
+      font-size: 16px; font-weight: 800; letter-spacing: 1.5px;
+      color: #fff; background: rgba(234, 179, 8, 0.85);
+      border: 2px solid #fef08a;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+      pointer-events: auto; cursor: pointer;
+    }
+    #sm-start-btn:active {
+      transform: translate(-50%, -50%) scale(0.95);
     }
     #sm-joy-zone {
       position: absolute; bottom: 24px; left: calc(24px + env(safe-area-inset-left));
       width: 130px; height: 130px; border-radius: 50%;
-      background: rgba(255, 255, 255, 0.12);
-      border: 2px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.14);
+      border: 2px solid rgba(255, 255, 255, 0.3);
       pointer-events: auto;
     }
     #sm-joy-knob {
       position: absolute; top: 50%; left: 50%;
       width: 52px; height: 52px; margin: -26px 0 0 -26px;
-      border-radius: 50%; background: rgba(255, 255, 255, 0.55);
+      border-radius: 50%; background: rgba(255, 255, 255, 0.6);
       box-shadow: 0 0 10px rgba(0,0,0,0.4);
       pointer-events: none;
     }
@@ -52,24 +61,23 @@
       position: absolute; pointer-events: auto;
       display: flex; align-items: center; justify-content: center;
       border-radius: 50%; font-weight: 700; color: #fff;
-      background: rgba(20, 24, 34, 0.55);
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      backdrop-filter: blur(4px);
+      background: rgba(20, 24, 34, 0.58);
+      border: 2px solid rgba(255, 255, 255, 0.38);
       text-shadow: 0 1px 3px rgba(0,0,0,0.8);
     }
     .sm-btn:active, .sm-btn.active {
-      background: rgba(99, 179, 237, 0.65);
+      background: rgba(99, 179, 237, 0.7);
       border-color: #fff; transform: scale(0.94);
     }
     #btn-cast {
       bottom: 28px; right: calc(28px + env(safe-area-inset-right));
       width: 78px; height: 78px; font-size: 14px;
-      background: rgba(220, 60, 60, 0.55);
+      background: rgba(220, 60, 60, 0.6);
     }
     #btn-ward {
       bottom: 34px; right: calc(120px + env(safe-area-inset-right));
       width: 62px; height: 62px; font-size: 12px;
-      background: rgba(56, 130, 246, 0.55);
+      background: rgba(56, 130, 246, 0.6);
     }
     #btn-jump {
       bottom: 120px; right: calc(34px + env(safe-area-inset-right));
@@ -85,8 +93,8 @@
     }
     .sm-mini-btn {
       padding: 6px 11px; border-radius: 8px; font-size: 11px; font-weight: 700;
-      color: #fff; background: rgba(20, 24, 34, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #fff; background: rgba(20, 24, 34, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.32);
     }
     #sm-spell-bar {
       position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
@@ -94,18 +102,19 @@
     }
     .sm-slot {
       width: 34px; height: 34px; border-radius: 8px; font-size: 12px; font-weight: 700;
-      color: #fff; background: rgba(20, 24, 34, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #fff; background: rgba(20, 24, 34, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.32);
       display: flex; align-items: center; justify-content: center;
     }
   `;
   document.head.appendChild(style);
 
-  // 3. Buat Elemen HUD
+  // 3. Elemen HUD
   const hud = document.createElement('div');
   hud.id = 'sm-touch-hud';
   hud.innerHTML = `
     <div id="sm-look-zone"></div>
+    <div id="sm-start-btn">MULAI MAIN</div>
     <div id="sm-joy-zone"><div id="sm-joy-knob"></div></div>
     <div id="btn-cast" class="sm-btn">CAST</div>
     <div id="btn-ward" class="sm-btn">WARD</div>
@@ -119,6 +128,13 @@
     <div id="sm-spell-bar"></div>
   `;
   document.body.appendChild(hud);
+
+  // Jaga agar HUD tetap menempel jika game me-reset isi body
+  new MutationObserver(() => {
+    if (!document.getElementById('sm-touch-hud') && document.body) {
+      document.body.appendChild(hud);
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
 
   // Tambah slot mantra 1 - 9
   const spellBar = document.getElementById('sm-spell-bar');
@@ -135,7 +151,53 @@
     spellBar.appendChild(slot);
   }
 
-  // 4. Helper Event Keyboard & Mouse
+  // 4. Penerus Ketukan ke Game / Canvas (untuk memulai permainan & klik menu)
+  function forwardTapToGame(x, y) {
+    const canvas = document.querySelector('canvas');
+    hud.style.display = 'none';
+    const target = document.elementFromPoint(x, y) || canvas || document.body;
+    hud.style.display = '';
+
+    const targets = [target];
+    if (canvas && target !== canvas) targets.push(canvas);
+
+    for (const el of targets) {
+      if (!el) continue;
+      if (typeof PointerEvent !== 'undefined') {
+        el.dispatchEvent(new PointerEvent('pointerdown', {
+          bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerType: 'mouse'
+        }));
+      }
+      el.dispatchEvent(new MouseEvent('mousedown', {
+        bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1
+      }));
+      if (typeof PointerEvent !== 'undefined') {
+        el.dispatchEvent(new PointerEvent('pointerup', {
+          bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 0, pointerType: 'mouse'
+        }));
+      }
+      el.dispatchEvent(new MouseEvent('mouseup', {
+        bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 0
+      }));
+      el.dispatchEvent(new MouseEvent('click', {
+        bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0
+      }));
+    }
+
+    if (canvas) {
+      canvas.requestPointerLock();
+    }
+  }
+
+  const startBtn = document.getElementById('sm-start-btn');
+  startBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    startBtn.style.display = 'none';
+    forwardTapToGame(window.innerWidth * 0.5, window.innerHeight * 0.5);
+  }, { passive: false });
+
+  // 5. Helper Event Keyboard & Mouse
   const keyState = {};
   function triggerKey(code, key, keyCode, isDown) {
     if (keyState[code] === isDown) return;
@@ -157,7 +219,7 @@
     document.dispatchEvent(ev);
   }
 
-  // 5. Logika Virtual Joystick (WASD)
+  // 6. Logika Virtual Joystick (WASD)
   const joyZone = document.getElementById('sm-joy-zone');
   const joyKnob = document.getElementById('sm-joy-knob');
   let joyTouchId = null;
@@ -215,22 +277,21 @@
     triggerKey('KeyD', 'd', 68, dx > deadzone);
   }
 
-  // 6. Logika Geser Kamera (Right-Side Touch Look)
+  // 7. Logika Geser Kamera & Ketuk Sisi Kanan
   const lookZone = document.getElementById('sm-look-zone');
   let lookTouchId = null;
+  let startX = 0, startY = 0;
   let lastX = 0, lastY = 0;
+  let hasDragged = false;
   const sensitivity = 2.2;
 
   lookZone.addEventListener('touchstart', (e) => {
-    const canvas = document.querySelector('canvas');
-    if (canvas && !document.pointerLockElement) {
-      canvas.requestPointerLock();
-    }
     if (lookTouchId === null) {
       const t = e.changedTouches[0];
       lookTouchId = t.identifier;
-      lastX = t.clientX;
-      lastY = t.clientY;
+      startX = lastX = t.clientX;
+      startY = lastY = t.clientY;
+      hasDragged = false;
     }
   }, { passive: true });
 
@@ -238,6 +299,9 @@
     e.preventDefault();
     for (const t of e.changedTouches) {
       if (t.identifier === lookTouchId) {
+        if (Math.hypot(t.clientX - startX, t.clientY - startY) > 10) {
+          hasDragged = true;
+        }
         const moveX = (t.clientX - lastX) * sensitivity;
         const moveY = (t.clientY - lastY) * sensitivity;
         lastX = t.clientX;
@@ -253,13 +317,19 @@
 
   function endLook(e) {
     for (const t of e.changedTouches) {
-      if (t.identifier === lookTouchId) lookTouchId = null;
+      if (t.identifier === lookTouchId) {
+        lookTouchId = null;
+        if (!hasDragged) {
+          startBtn.style.display = 'none';
+          forwardTapToGame(t.clientX, t.clientY);
+        }
+      }
     }
   }
   lookZone.addEventListener('touchend', endLook);
   lookZone.addEventListener('touchcancel', endLook);
 
-  // 7. Binding Tombol Aksi
+  // 8. Binding Tombol Aksi
   function bindHoldButton(id, onDown, onUp) {
     const el = document.getElementById(id);
     el.addEventListener('touchstart', (e) => {
