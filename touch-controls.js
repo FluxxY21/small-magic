@@ -1,14 +1,41 @@
 (function () {
-  // 1. Shim Pointer Lock murni (tanpa memanggil native WebView requestPointerLock yang memicu pointerlockerror)
+  // 1. Shim Pointer Lock lengkap (mendukung Promise, synchronous & async pointerlockchange)
   let virtualLockedElement = null;
+  const lockGetter = function () {
+    return virtualLockedElement;
+  };
+
+  try {
+    Object.defineProperty(Document.prototype, 'pointerLockElement', {
+      configurable: true,
+      get: lockGetter
+    });
+  } catch (_) {}
+
+  try {
+    Object.defineProperty(document, 'pointerLockElement', {
+      configurable: true,
+      get: lockGetter
+    });
+  } catch (_) {}
 
   Element.prototype.requestPointerLock = function () {
-    const targetEl = this || document.querySelector('canvas') || document.body;
+    const targetEl = (this && this.tagName)
+      ? this
+      : (document.querySelector('canvas') || document.body);
     virtualLockedElement = targetEl;
-    setTimeout(() => {
+
+    const fireChange = () => {
       document.dispatchEvent(new Event('pointerlockchange'));
       window.dispatchEvent(new Event('pointerlockchange'));
-    }, 16);
+      if (targetEl && targetEl.dispatchEvent) {
+        targetEl.dispatchEvent(new Event('pointerlockchange'));
+      }
+    };
+
+    fireChange();
+    setTimeout(fireChange, 20);
+    return Promise.resolve();
   };
 
   document.exitPointerLock = function () {
@@ -19,14 +46,24 @@
     }, 16);
   };
 
-  try {
-    Object.defineProperty(document, 'pointerLockElement', {
-      configurable: true,
-      get: function () {
-        return virtualLockedElement;
-      }
-    });
-  } catch (_) {}
+  // Penangkap khusus error runtime JS (mengabaikan 404 aset)
+  window.addEventListener('error', (e) => {
+    if (e.message) showRuntimeError(e.message);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    showRuntimeError(e.reason?.message || String(e.reason));
+  });
+  function showRuntimeError(msg) {
+    let box = document.getElementById('sm-rt-err');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'sm-rt-err';
+      box.style.cssText = 'position:fixed;top:8px;left:8px;max-width:60%;z-index:99999;background:rgba(150,20,20,0.88);color:#fff;font:11px/1.35 monospace;padding:6px 10px;border-radius:6px;pointer-events:auto;';
+      box.onclick = () => box.remove();
+      document.body.appendChild(box);
+    }
+    box.textContent = 'JS Error: ' + msg;
+  }
 
   // 2. CSS HUD Kontrol Sentuh
   const style = document.createElement('style');
@@ -43,9 +80,9 @@
     }
     #sm-start-btn {
       position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%);
-      padding: 14px 34px; border-radius: 999px;
+      padding: 14px 36px; border-radius: 999px;
       font-size: 16px; font-weight: 800; letter-spacing: 1.5px;
-      color: #fff; background: rgba(234, 179, 8, 0.88);
+      color: #fff; background: rgba(234, 179, 8, 0.9);
       border: 2px solid #fef08a;
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
       pointer-events: auto; cursor: pointer;
@@ -160,7 +197,7 @@
     spellBar.appendChild(slot);
   }
 
-  // 4. Penerus Ketukan ke Overlay Judul & Canvas
+  // 4. Penerus Klik & Aktivasi Game
   function forwardTapToGame(x, y) {
     const canvas = document.querySelector('canvas');
     hud.style.display = 'none';
@@ -175,22 +212,27 @@
     for (const el of targets) {
       if (typeof PointerEvent !== 'undefined') {
         el.dispatchEvent(new PointerEvent('pointerdown', {
-          bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerType: 'mouse'
+          view: window, bubbles: true, cancelable: true,
+          clientX: x, clientY: y, button: 0, buttons: 1, detail: 1, pointerType: 'mouse'
         }));
       }
       el.dispatchEvent(new MouseEvent('mousedown', {
-        bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1
+        view: window, bubbles: true, cancelable: true,
+        clientX: x, clientY: y, button: 0, buttons: 1, detail: 1
       }));
       if (typeof PointerEvent !== 'undefined') {
         el.dispatchEvent(new PointerEvent('pointerup', {
-          bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 0, pointerType: 'mouse'
+          view: window, bubbles: true, cancelable: true,
+          clientX: x, clientY: y, button: 0, buttons: 0, detail: 1, pointerType: 'mouse'
         }));
       }
       el.dispatchEvent(new MouseEvent('mouseup', {
-        bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 0
+        view: window, bubbles: true, cancelable: true,
+        clientX: x, clientY: y, button: 0, buttons: 0, detail: 1
       }));
       el.dispatchEvent(new MouseEvent('click', {
-        bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0
+        view: window, bubbles: true, cancelable: true,
+        clientX: x, clientY: y, button: 0, detail: 1
       }));
     }
 
@@ -200,12 +242,13 @@
   }
 
   const startBtn = document.getElementById('sm-start-btn');
-  startBtn.addEventListener('touchstart', (e) => {
-    e.preventDefault();
+  function handleStartClick(e) {
     e.stopPropagation();
     startBtn.style.display = 'none';
     forwardTapToGame(window.innerWidth * 0.5, window.innerHeight * 0.5);
-  }, { passive: false });
+  }
+  startBtn.addEventListener('click', handleStartClick);
+  startBtn.addEventListener('touchend', handleStartClick);
 
   // 5. Helper Event Keyboard & Mouse/Pointer
   const keyState = {};
@@ -225,14 +268,14 @@
 
     if (typeof PointerEvent !== 'undefined') {
       const pev = new PointerEvent(isDown ? 'pointerdown' : 'pointerup', {
-        button, buttons: buttonsVal, pointerType: 'mouse', bubbles: true, cancelable: true
+        view: window, button, buttons: buttonsVal, pointerType: 'mouse', bubbles: true, cancelable: true
       });
       canvas.dispatchEvent(pev);
       document.dispatchEvent(pev);
     }
 
     const mev = new MouseEvent(isDown ? 'mousedown' : 'mouseup', {
-      button, buttons: buttonsVal, bubbles: true, cancelable: true
+      view: window, button, buttons: buttonsVal, bubbles: true, cancelable: true
     });
     canvas.dispatchEvent(mev);
     document.dispatchEvent(mev);
@@ -327,7 +370,7 @@
         lastY = t.clientY;
 
         const mev = new MouseEvent('mousemove', {
-          movementX: moveX, movementY: moveY, bubbles: true
+          view: window, movementX: moveX, movementY: moveY, bubbles: true
         });
         document.dispatchEvent(mev);
         window.dispatchEvent(mev);
