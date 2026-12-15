@@ -26,18 +26,19 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Build & Siapkan Aset Web ke www
+      - name: Siapkan Aset Web ke www
         run: |
           mkdir -p www
-          if [ -d "src" ] || ls vite.config.* 1> /dev/null 2>&1; then
-            echo "Membangun proyek Vite..."
+          if [ -f "index.html" ] && grep -qE 'src=["'\'']\.?/src/' index.html; then
+            echo "Membangun sumber Vite dari /src..."
+            sed -i '/touch-controls\.js/d' index.html
             npm install
             if ! grep -q '"vite"' package.json; then
               npm install --no-save vite three @dimforge/rapier3d @dimforge/rapier3d-compat
             fi
             npx vite build --base=./ --outDir=www
           else
-            echo "Menyalin proyek statis ke www..."
+            echo "Menyalin aset web langsung ke www..."
             rsync -av \
               --exclude='www' \
               --exclude='android' \
@@ -48,12 +49,12 @@ jobs:
               --exclude='capacitor.config.json' \
               ./ www/
             if [ -d "www/public" ]; then
-              cp -rf www/public/* www/
+              cp -rf www/public/* www/ 2>/dev/null || true
             fi
           fi
 
-          if [ -f "touch-controls.js" ] && [ ! -f "www/touch-controls.js" ]; then
-            cp touch-controls.js www/
+          if [ -f "touch-controls.js" ]; then
+            cp -f touch-controls.js www/touch-controls.js
           fi
 
           if [ -f "www/index.html" ] && ! grep -q "touch-controls.js" www/index.html; then
@@ -66,7 +67,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Konfigurasi SDK 35, Landscape & Fullscreen
+      - name: Konfigurasi SDK 35, Landscape, Fullscreen & WebView
         run: |
           sed -i 's/compileSdkVersion = 34/compileSdkVersion = 35/g; s/targetSdkVersion = 34/targetSdkVersion = 35/g' android/variables.gradle
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape" android:hardwareAccelerated="true"/g' android/app/src/main/AndroidManifest.xml
@@ -74,6 +75,7 @@ jobs:
           package com.smallmagic.game;
 
           import android.os.Bundle;
+          import android.webkit.WebSettings;
           import androidx.core.view.WindowCompat;
           import androidx.core.view.WindowInsetsCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
@@ -91,6 +93,11 @@ jobs:
                       controller.setSystemBarsBehavior(
                           WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                       );
+                  }
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      WebSettings settings = this.bridge.getWebView().getSettings();
+                      settings.setDomStorageEnabled(true);
+                      settings.setMediaPlaybackRequiresUserGesture(false);
                   }
               }
           }
