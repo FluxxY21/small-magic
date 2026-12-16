@@ -35,29 +35,50 @@ jobs:
           elif [ ! -f main.js ] && [ -f src/main.js ]; then
             sed -i 's|\./main\.js|./src/main.js|g' index.html
           fi
-          if [ ! -f air.js ] && [ ! -f src/air.js ]; then
-            echo "ERROR: File sumber game (air.js, meadowWorld.js, dll.) belum ada di repo!"
-            echo "Daftar file saat ini di repo:"
-            find . -maxdepth 3 -not -path './.git*' -not -path './node_modules*' -not -path './android*'
-            exit 1
-          fi
+          node -e '
+            const fs = require("fs");
+            const patchFile = (p, fn) => { if (fs.existsSync(p)) fs.writeFileSync(p, fn(fs.readFileSync(p, "utf8"))); };
+            patchFile("src/main.js", (s) => s
+              .replace(/shadow\.mapSize\.set\(\s*\d+\s*,\s*\d+\s*\)/g, "shadow.mapSize.set(512, 512)")
+              .replace(/shadow\.mapSize\.(width|height)\s*=\s*\d+/g, "shadow.mapSize.$1 = 512")
+              .replace(/castShadow\s*=\s*true/g, "castShadow = false")
+            );
+            patchFile("src/meadowWorld.js", (s) => s
+              .replace(/castShadow\s*=\s*true/g, "castShadow = false")
+              .replace(/\b([2-9]\d{4}|\d{6,})\b/g, (m) => String(Math.max(2500, Math.floor(Number(m) * 0.25))))
+            );
+          '
           npm install --no-save vite three
           node build.mjs
           if [ -f touch-controls.js ]; then cp touch-controls.js dist/; fi
-          
+
       - name: Copy dist to Capacitor webDir (www/)
         run: |
           node -e '
             const fs = require("fs");
             let html = fs.readFileSync("dist/index.html", "utf8");
             const perfPatch = `<script>
-              Object.defineProperty(window, "devicePixelRatio", { get: () => 1.15 });
+              Object.defineProperty(window, "devicePixelRatio", { get: () => 0.55 });
               const origGetContext = HTMLCanvasElement.prototype.getContext;
               HTMLCanvasElement.prototype.getContext = function(type, attrs) {
                 if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
-                  attrs = Object.assign({}, attrs, { antialias: false, powerPreference: "high-performance" });
+                  attrs = Object.assign({}, attrs, { antialias: false, powerPreference: "high-performance", depth: true, stencil: false });
                 }
-                return origGetContext.call(this, type, attrs);
+                const ctx = origGetContext.call(this, type, attrs);
+                if (ctx && !ctx.__patchedDepth) {
+                  ctx.__patchedDepth = true;
+                  const origTexImage2D = ctx.texImage2D.bind(ctx);
+                  ctx.texImage2D = function(...args) {
+                    if (args.length >= 9 && typeof args[3] === "number" && typeof args[4] === "number") {
+                      const fmt = args[2];
+                      if ((fmt === ctx.DEPTH_COMPONENT || fmt === ctx.DEPTH_COMPONENT24 || fmt === ctx.DEPTH_COMPONENT32F) && args[3] > 512) {
+                        args[3] = 512; args[4] = 512;
+                      }
+                    }
+                    return origTexImage2D(...args);
+                  };
+                }
+                return ctx;
               };
             </script>`;
             html = html.replace("<head>", "<head>\n" + perfPatch);
