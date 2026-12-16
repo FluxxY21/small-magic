@@ -1,4 +1,4 @@
-name: Build Small Magic APK
+name: Build Android APK
 
 on:
   push:
@@ -8,8 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     steps:
       - name: Checkout repository
@@ -18,124 +16,37 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
 
-      - name: Setup JDK 21
+      - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
           distribution: 'temurin'
+          java-version: '21'
 
-      - name: Siapkan Aset Web ke www
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web bundle (Vite -> dist/)
+        run: npm run build
+
+      - name: Copy dist to Capacitor webDir (www/)
         run: |
+          rm -rf www
           mkdir -p www
-          if [ -f "index.html" ] && grep -qE 'src=["'\'']\.?/src/' index.html; then
-            echo "Membangun sumber Vite dari /src..."
-            sed -i '/touch-controls\.js/d' index.html
-            npm install
-            if ! grep -q '"vite"' package.json; then
-              npm install --no-save vite three @dimforge/rapier3d @dimforge/rapier3d-compat
-            fi
-            npx vite build --base=./ --outDir=www
-          else
-            echo "Menyalin aset web langsung ke www..."
-            rsync -av \
-              --exclude='www' \
-              --exclude='android' \
-              --exclude='node_modules' \
-              --exclude='.git' \
-              --exclude='.github' \
-              --exclude='package*.json' \
-              --exclude='capacitor.config.json' \
-              ./ www/
-            if [ -d "www/public" ]; then
-              cp -rf www/public/* www/ 2>/dev/null || true
-            fi
-          fi
-          if [ ! -f "www/main.js" ] && [ -f "www/index.html" ]; then
-            sed -i -E 's|<script[^>]*src=["'\'']\.?/main\.js["'\''][^>]*></script>||gi' www/index.html
-          fi
+          cp -r dist/* www/
 
-          if [ -f "touch-controls.js" ]; then
-            cp -f touch-controls.js www/touch-controls.js
-          fi
-          
-          if [ -f "touch-controls.js" ]; then
-            cp -f touch-controls.js www/touch-controls.js
-          fi
+      - name: Sync Capacitor Android
+        run: npx cap sync android
 
-          if [ -f "www/index.html" ] && ! grep -q "touch-controls.js" www/index.html; then
-            sed -i 's|</body>|<script src="./touch-controls.js"></script></body>|i' www/index.html
-          fi
-
-      - name: Install Capacitor & Generate Android Project
-        run: |
-          npm install --no-save @capacitor/core@^6.2.0 @capacitor/cli@^6.2.0 @capacitor/android@^6.2.0
-          npx cap add android
-          npx cap sync android
-
-      - name: Konfigurasi SDK 35, Landscape, Fullscreen & WebView
-        run: |
-          sed -i 's/compileSdkVersion = 34/compileSdkVersion = 35/g; s/targetSdkVersion = 34/targetSdkVersion = 35/g' android/variables.gradle
-          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape" android:hardwareAccelerated="true"/g' android/app/src/main/AndroidManifest.xml
-          cat << 'EOF' > android/app/src/main/java/com/smallmagic/game/MainActivity.java
-          package com.smallmagic.game;
-
-          import android.os.Bundle;
-          import android.webkit.WebSettings;
-          import androidx.core.view.WindowCompat;
-          import androidx.core.view.WindowInsetsCompat;
-          import androidx.core.view.WindowInsetsControllerCompat;
-          import com.getcapacitor.BridgeActivity;
-
-          public class MainActivity extends BridgeActivity {
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-                  WindowInsetsControllerCompat controller =
-                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-                  if (controller != null) {
-                      controller.hide(WindowInsetsCompat.Type.systemBars());
-                      controller.setSystemBarsBehavior(
-                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                      );
-                  }
-                  if (this.bridge != null && this.bridge.getWebView() != null) {
-                      WebSettings settings = this.bridge.getWebView().getSettings();
-                      settings.setDomStorageEnabled(true);
-                      settings.setMediaPlaybackRequiresUserGesture(false);
-                  }
-              }
-          }
-          EOF
-
-      - name: Build & Sign Release APK
+      - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
-          cd ..
-          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
-          keytool -genkeypair -v -keystore release.keystore -alias smallmagic \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass android123 -keypass android123 \
-            -dname "CN=SmallMagic, OU=Game, O=SmallMagic, L=ID, S=ID, C=ID"
-          "$BUILD_TOOLS/zipalign" -v -p 4 \
-            android/app/build/outputs/apk/release/app-release-unsigned.apk \
-            app-aligned.apk
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks release.keystore \
-            --ks-pass pass:android123 \
-            --key-pass pass:android123 \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --out SmallMagic-Signed.apk \
-            app-aligned.apk
+          ./gradlew assembleDebug
 
-      - name: Upload Signed APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SmallMagic-Signed-APK
-          path: SmallMagic-Signed.apk
+          name: small-magic-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
