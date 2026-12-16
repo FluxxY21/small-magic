@@ -47,6 +47,22 @@ jobs:
           
       - name: Copy dist to Capacitor webDir (www/)
         run: |
+          node -e '
+            const fs = require("fs");
+            let html = fs.readFileSync("dist/index.html", "utf8");
+            const perfPatch = `<script>
+              Object.defineProperty(window, "devicePixelRatio", { get: () => 1.15 });
+              const origGetContext = HTMLCanvasElement.prototype.getContext;
+              HTMLCanvasElement.prototype.getContext = function(type, attrs) {
+                if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+                  attrs = Object.assign({}, attrs, { antialias: false, powerPreference: "high-performance" });
+                }
+                return origGetContext.call(this, type, attrs);
+              };
+            </script>`;
+            html = html.replace("<head>", "<head>\n" + perfPatch);
+            fs.writeFileSync("dist/index.html", html);
+          '
           rm -rf www
           mkdir -p www
           cp -r dist/* www/
@@ -60,7 +76,16 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            if (!xml.includes("android:screenOrientation")) {
+              xml = xml.replace("android:name=\".MainActivity\"", "android:name=\".MainActivity\"\n            android:screenOrientation=\"sensorLandscape\"");
+              fs.writeFileSync(manifestPath, xml);
+            }
+          '
+          
       - name: Build Debug APK
         run: |
           cd android
