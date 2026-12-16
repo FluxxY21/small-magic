@@ -51,8 +51,15 @@ jobs:
           mkdir -p www
           cp -r dist/* www/
 
-      - name: Sync Capacitor Android
-        run: npx cap sync android
+            - name: Sync Capacitor Android
+        run: |
+          if [ ! -d "node_modules/@capacitor/android" ]; then
+            npm install @capacitor/android
+          fi
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
 
       - name: Build Debug APK
         run: |
