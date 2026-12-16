@@ -29,8 +29,17 @@ jobs:
 
       - name: Build web bundle (Vite -> dist/)
         run: |
-          if [ ! -f main.js ] && [ -f src/main.js ]; then
+          if [ -f main.js ] && [ -f src/air.js ]; then
+            mv main.js src/main.js
             sed -i 's|\./main\.js|./src/main.js|g' index.html
+          elif [ ! -f main.js ] && [ -f src/main.js ]; then
+            sed -i 's|\./main\.js|./src/main.js|g' index.html
+          fi
+          if [ ! -f air.js ] && [ ! -f src/air.js ]; then
+            echo "ERROR: File sumber game (air.js, meadowWorld.js, dll.) belum ada di repo!"
+            echo "Daftar file saat ini di repo:"
+            find . -maxdepth 3 -not -path './.git*' -not -path './node_modules*' -not -path './android*'
+            exit 1
           fi
           npm install --no-save vite three
           node build.mjs
