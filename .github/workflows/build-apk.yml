@@ -29,9 +29,14 @@ jobs:
 
       - name: Build web bundle (Vite -> dist/)
         run: |
+          echo "=== STRUKTUR FILE REPO ==="
+          find . -maxdepth 3 -not -path './.git*' -not -path './node_modules*' -not -path './android*'
+          echo "=== ISI VITE.CONFIG.MJS ==="
+          cat vite.config.mjs || true
           if [ ! -f node_modules/vite/bin/vite.js ]; then npm install --no-save vite; fi
           node build.mjs
-
+          if [ -f touch-controls.js ]; then cp touch-controls.js dist/; fi
+          
       - name: Copy dist to Capacitor webDir (www/)
         run: |
           rm -rf www
