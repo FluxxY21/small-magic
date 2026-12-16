@@ -29,11 +29,16 @@ jobs:
 
       - name: Build web bundle (Vite -> dist/)
         run: |
-          echo "=== STRUKTUR FILE REPO ==="
-          find . -maxdepth 3 -not -path './.git*' -not -path './node_modules*' -not -path './android*'
-          echo "=== ISI VITE.CONFIG.MJS ==="
-          cat vite.config.mjs || true
+          if [ ! -f main.js ] && [ -f src/main.js ]; then
+            sed -i 's|\./main\.js|./src/main.js|g' index.html
+          fi
+          if [ ! -f main.js ] && [ ! -f src/main.js ]; then
+            echo "ERROR: File main.js belum ada di repo! Daftar file saat ini:"
+            find . -maxdepth 3 -not -path './.git*' -not -path './node_modules*' -not -path './android*'
+            exit 1
+          fi
           if [ ! -f node_modules/vite/bin/vite.js ]; then npm install --no-save vite; fi
+          if [ ! -d node_modules/three ]; then npm install --no-save three; fi
           node build.mjs
           if [ -f touch-controls.js ]; then cp touch-controls.js dist/; fi
           
