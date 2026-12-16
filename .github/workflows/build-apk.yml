@@ -57,15 +57,19 @@ jobs:
           node -e '
             const fs = require("fs");
             let html = fs.readFileSync("dist/index.html", "utf8");
+            if (html.includes("name=\"viewport\"") && !html.includes("viewport-fit=cover")) {
+              html = html.replace(/(<meta[^>]*name=["'\'']viewport["'\''][^>]*content=["'\''][^"'\'']*)(["'\''])/i, "$1, viewport-fit=cover$2");
+            }
             const perfPatch = `<script>
-              Object.defineProperty(window, "devicePixelRatio", { get: () => 0.55 });
+              Object.defineProperty(window, "devicePixelRatio", { get: () => 0.6 });
               const origGetContext = HTMLCanvasElement.prototype.getContext;
               HTMLCanvasElement.prototype.getContext = function(type, attrs) {
-                if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+                const isWebGL = type === "webgl" || type === "webgl2" || type === "experimental-webgl";
+                if (isWebGL) {
                   attrs = Object.assign({}, attrs, { antialias: false, powerPreference: "high-performance", depth: true, stencil: false });
                 }
                 const ctx = origGetContext.call(this, type, attrs);
-                if (ctx && !ctx.__patchedDepth) {
+                if (isWebGL && ctx && typeof ctx.texImage2D === "function" && !ctx.__patchedDepth) {
                   ctx.__patchedDepth = true;
                   const origTexImage2D = ctx.texImage2D.bind(ctx);
                   ctx.texImage2D = function(...args) {
@@ -106,7 +110,50 @@ jobs:
               fs.writeFileSync(manifestPath, xml);
             }
           '
-          
+          cat << 'EOF' > android/app/src/main/java/com/smallmagic/game/MainActivity.java
+          package com.smallmagic.game;
+
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  applyFullscreen();
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      applyFullscreen();
+                  }
+              }
+
+              private void applyFullscreen() {
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                      WindowManager.LayoutParams lp = getWindow().getAttributes();
+                      lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                      getWindow().setAttributes(lp);
+                  }
+                  View decorView = getWindow().getDecorView();
+                  WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), decorView);
+                  if (controller != null) {
+                      controller.hide(WindowInsetsCompat.Type.systemBars());
+                      controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                  }
+              }
+          }
+          EOF
+
       - name: Build Debug APK
         run: |
           cd android
